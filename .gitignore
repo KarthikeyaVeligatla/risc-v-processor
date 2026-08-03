@@ -1,0 +1,45 @@
+# ---- Xilinx Vivado ----
+*.jou
+*.log
+*.str
+*.bit
+*.ltx
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.srcs/sources_1/bd/
+*.gen/
+*.hbs/
+*.xpr
+vivado*.backup.jou
+vivado*.backup.log
+webtalk*.log
+webtalk*.jou
+usage_statistics_webtalk.html
+usage_statistics_webtalk.xml
+.jobs/
+
+# ---- Simulation outputs ----
+xsim.dir/
+*.wdb
+*.pb
+*.vcd
+xelab.pb
+xvlog.pb
+xsim.log
+*.wcfg.bak
+
+# ---- OS / Editor junk ----
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# ---- Misc ----
+*.bak
+*.tmp
