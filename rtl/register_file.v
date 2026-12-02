@@ -5,35 +5,21 @@ module register_file(
     input [31:0] WriteData,
     output [31:0]ReadData1,ReadData2
 );
-reg [31:0] registers[31:0];
+    (* ram_style = "distributed" *) reg [31:0] registers [31:0];
 
-assign ReadData1 = (rs1 == 5'b0) ? 32'b0 : registers[rs1];
-/*
-assign read_data1 =
-        (regwrite && (rd == rs1) && (rd != 0))
-            ? write_data
-            : ((rs1 == 0) ? 32'b0 : registers[rs1]);
+    integer i;
+    initial begin
+        for(i = 0; i < 32; i = i + 1)
+            registers[i] = 32'd0;
+    end
 
-*/
-assign ReadData2 = (rs2 == 5'b0) ? 32'b0 : registers[rs2];
-/*
-assign read_data2 =
-        (regwrite && (rd == rs2) && (rd != 0))
-            ? write_data
-            : ((rs2 == 0) ? 32'b0 : registers[rs2]);
-*/
-integer i=0;
-always @(posedge clk) begin
-        if (rst) begin
-            for (i = 0; i < 32; i = i + 1) begin
-                registers[i] <= 32'b0;
-            end
-        end 
-         else begin
-        registers[0] <= 32'b0;
+    // x0 is permanently 0 since writes to rd==0 are blocked
+    assign ReadData1 = registers[rs1];
+    assign ReadData2 = registers[rs2];
 
-        if(regwrite && (rd != 0))
+    always @(posedge clk) begin
+        if (regwrite && (rd != 5'd0)) begin
             registers[rd] <= WriteData;
         end
-end
+    end
 endmodule

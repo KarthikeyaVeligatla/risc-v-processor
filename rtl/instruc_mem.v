@@ -9,6 +9,6 @@ module imem(
         $readmemh("program.hex", mem);
     end
 
-    assign instr = mem[addr[31:2]];
+    assign instr = mem[addr[9:2]];
 
 endmodule

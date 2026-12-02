@@ -35,7 +35,7 @@ wire        zero;
 
 // ── 1. Program Counter ───────────────────────────────────────────────────────
 pc PC (
-    .clk   (slow_clk),
+    .clk   (clk),
     .rst   (reset),
     .pc_in (next_pc),
     .pc_out(pc_out)
@@ -84,10 +84,10 @@ imm_gen IG (
     .imm_src(imm_src),
     .imm_out(imm_out)
 );
-
+wire slow_clk;
 // ── 6. Register File ─────────────────────────────────────────────────────────
 register_file RF (
-    .clk      (slow_clk),
+    .clk      (clk),
     .rst      (reset),
     .regwrite (reg_write),
     .rs1      (instruction[19:15]),
@@ -99,14 +99,19 @@ register_file RF (
 );
 
 // ── 7. Branch Decision ───────────────────────────────────────────────────────
+// Decoupled from ALU: evaluate branch conditions directly on ReadData1 and ReadData2
+wire rs_equal = (ReadData1 == ReadData2);
+wire rs_less  = ($signed(ReadData1) < $signed(ReadData2));
+wire rs_lessu = (ReadData1 < ReadData2);
+
 always @(*) begin
     case (instruction[14:12])
-        3'b000: take_branch =  zero;
-        3'b001: take_branch = ~zero;
-        3'b100: take_branch = ($signed(ReadData1) <  $signed(ReadData2));
-        3'b101: take_branch = ($signed(ReadData1) >= $signed(ReadData2));
-        3'b110: take_branch = (ReadData1 <  ReadData2);
-        3'b111: take_branch = (ReadData1 >= ReadData2);
+        3'b000:  take_branch = rs_equal;   // BEQ
+        3'b001:  take_branch = ~rs_equal;  // BNE
+        3'b100:  take_branch = rs_less;    // BLT
+        3'b101:  take_branch = ~rs_less;   // BGE
+        3'b110:  take_branch = rs_lessu;   // BLTU
+        3'b111:  take_branch = ~rs_lessu;  // BGEU
         default: take_branch = 1'b0;
     endcase
 end
@@ -142,12 +147,10 @@ alu ALU (
 );
 
 // ── 12. Write-back Mux ───────────────────────────────────────────────────────
-// JAL/JALR → PC+4 (return address)
-// LOAD     → memory data
-// else     → ALU result
-assign write_back = (jump | jalr) ? pc_plus4
-                  : mem_to_reg    ? mem_data
-                  : alu_result;
+// Late-arrival optimization: pc_plus4 and alu_result are ready early;
+// mem_data arrives last from RAM, so it is the final 2:1 mux select.
+wire [31:0] non_mem_wb = (jump | jalr) ? pc_plus4 : alu_result;
+assign write_back      = mem_to_reg    ? mem_data : non_mem_wb;
 
 // ── 13. Next-PC Mux ──────────────────────────────────────────────────────────
 always @(*) begin
@@ -158,25 +161,38 @@ always @(*) begin
 end
 
 // ── 14. Data Memory ──────────────────────────────────────────────────────────
+// Memory address for all RV32I loads/stores is R[rs1] + imm
+// Calculating it directly bypasses ALU control, ALU muxes, and the ALU operation tree
+wire [7:0] mem_addr = ReadData1[7:0] + imm_out[7:0];
+
 data_mem DM (
-    .clk       (slow_clk),
+    .clk       (clk),
     .mem_read  (mem_read),
     .mem_write (mem_write),
-    .addr      (alu_result),
+    .addr      (mem_addr),
     .write_data(ReadData2),
     .funct3    (instruction[14:12]),
     .read_data (mem_data)
 );
-assign pc_monitor = write_back[7:0];
+
+reg [7:0] pc_monitor_reg;
+always @(posedge clk) begin
+    if (reset)
+        pc_monitor_reg <= 8'b0;
+    else
+        pc_monitor_reg <= write_back[7:0];
+end
+assign pc_monitor = pc_monitor_reg;
+/*
 ila_2 ILA_INST (
-    .clk    (slow_clk),
-    .probe0 (pc_out),
-    .probe1 (instruction),
-    .probe2 (alu_result),
-    .probe3 (write_back),
-    .probe4 (reg_write)
+    .clk(clk),
+    .probe0(pc_out),
+    .probe1(instruction),
+    .probe2(alu_result),
+    .probe3(write_back),
+    .probe4(reg_write)
 );
-wire slow_clk;
+*/
 
 clock_divider #(
     .CLK_FREQ(50_000_000),
